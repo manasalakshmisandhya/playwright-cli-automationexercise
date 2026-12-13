@@ -1,0 +1,6 @@
+# Keep LF line endings in the repository and in the working copy, on every OS.
+# Matches Prettier's default and the Linux CI runners, and stops the "LF will be replaced by CRLF" warning.
+* text=auto eol=lf
+
+# Visual test baselines are images: never touch their bytes.
+*.png binary

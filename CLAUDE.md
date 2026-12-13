@@ -1,0 +1,93 @@
+# CLAUDE.md
+
+Project rules for Claude Code. This is the single source of truth; skills and prompts defer to it.
+
+## Commands
+
+```powershell
+npm test                          # all tests, headless
+npx playwright test tests/e2e/login/<file>.spec.ts   # single file
+npx playwright test -g "<title>"  # single test by title
+npm run test:smoke                # --grep @smoke   (also test:regression)
+npm run test:headed | test:ui | test:debug
+npm run report                    # open last HTML report
+npm run allure:generate | allure:open | allure:serve   # Allure report from allure-results/
+npm run typecheck | lint | format:check   # run all three before finishing a change
+```
+
+## Architecture
+
+- **System under test:** https://automationexercise.com (public practice site). `baseURL` comes from `playwright.config.ts` (`BASE_URL` env). Page objects use relative paths (`/login`); URLs never appear in specs.
+- **Test id attribute:** `testIdAttribute` is `data-qa`, so `getByTestId('login-email')` matches `data-qa="login-email"`.
+- **Projects:** `setup` (`tests/auth.setup.ts`, saves `playwright/.auth/user.json`), `chromium` (logged-out specs) and `chromium-authenticated` (only specs under any `authenticated/` folder; depends on `setup`).
+- **Logged in by default:** a feature is tested logged in (under `authenticated/`). Only login/signup, the logged-out menu and guest-only flows (guest checkout, guest cart on login) run logged out. Every logged-in test shares one account and one server-side cart, so all tests that add to or remove from the cart live in one serial file (`tests/e2e/cart/authenticated/cart.spec.ts`) that empties the cart before and after each test; other logged-in specs only read and may run in parallel.
+- **Fixtures:** `src/fixtures/index.ts` is the only `test.extend()`. It provides `loginPage`, `homePage` and an auto fixture `blockAds`. Add new page-object fixtures there.
+- **Page objects:** `src/pages/`, all extend `BasePage` (abstract `path`, `goto()`, shared `header`). Shared UI lives in `src/pages/components/`.
+- **Env:** `src/utils/env.ts` is the only reader of `process.env`. Credentials: `AE_EMAIL`, `AE_PASSWORD`, `AE_NAME`, set in `.env` (see `.env.example`) or CI secrets.
+- **Reports:** Playwright HTML plus Allure (`allure-playwright` reporter, `allure-commandline` for the `allure` CLI, which needs Java). Results go to `allure-results/`, the report to `allure-report/`; both are gitignored.
+  - **Clear results before each run.** The reporter never deletes old results, and `allure generate` counts everything in the folder, so stale runs inflate the report.
+  - **History.** Allure keeps up to 20 runs. Before `allure:generate`, copy `allure-report/history` into `allure-results/history` (the folder must be named exactly `history`, directly inside `allure-results/`). `allure:generate` uses `--clean`, which deletes `allure-report/` including its history, so generating without the copy loses it. Use `allure:serve` for a quick look at a single test.
+  - **Step detail is on (default).** Allure shows every Playwright step, including typed values such as `Fill "<value>"`, so the account email and password are readable in the report. Treat `allure-results/`, `allure-report/` and any published Allure report as private. Wrapping `fill()` in `test.step` does not hide the value.
+  - **Environment info** (BASE_URL, OS, Node version, run mode) comes from the `environmentInfo` option in `playwright.config.ts`. Never put secrets in it.
+- **Seed:** `tests/seed.spec.ts` starts a logged-out browser on `/login`. The planner/generator/healer start from it.
+- **Plans:** `specs/*.md`, one per feature area, numbered scenarios (`1.1`, `1.2`). Every scenario carries a `**Tags:**` line (`@smoke` for the critical happy path, `@regression` for the rest; a scenario may have both). The generator copies these tags into the test's `{ tag: [...] }` option. Scenario steps are written in Given / When / Then format.
+
+## Folder structure
+
+- `src/pages/`, `src/pages/components/` page objects
+- `src/fixtures/` custom fixtures
+- `src/utils/` pure helpers, no test logic (e.g. `getHref`)
+- `tests/e2e/<area>/<feature>.data.ts` test data (cases, search terms, expected names) for that area's specs; specs hold only steps and assertions
+- `tests/e2e/<area>/` specs, mirroring the app's areas (`login`, `signup`, `cart`, ...); logged-in specs go in `tests/e2e/<area>/authenticated/`
+- `specs/` Markdown test plans
+
+## Coding conventions
+
+- Import `test`/`expect` from `src/fixtures`, never from `@playwright/test` (ESLint enforces this in `tests/`).
+- One spec file per feature area (`tests/e2e/<area>/<feature>.spec.ts`). Each plan section becomes a nested `test.describe`; each scenario becomes one `test()` whose title starts with its scenario number (`'<1.1> <scenario description>'`). Split a file only when it passes ~20 tests or needs a different setup (e.g. `authenticated/`).
+- One logical assertion group per test; `test.step` when a flow has more than 3 actions.
+- File names kebab-case (`<feature-name>.spec.ts`); page-object files PascalCase.
+- Every test has tags in the options object: `{ tag: '@smoke' }`, `{ tag: '@regression' }` or `{ tag: ['@smoke', '@regression'] }`.
+- **No repeated setup in tests.** When every test in a `test.describe` starts with the same steps (navigation, test data creation, login, state reset), move them into a `test.beforeEach` in that describe, and put cleanup in `test.afterEach`. Use hooks only for steps every test in the group needs; a step that differs between tests stays in the test. Keep a step in the test when the test repeats it on purpose. A value a hook produces and a test needs goes in a `let` declared in the same describe and assigned in the hook.
+
+## Locator priority (STRICT)
+
+1. `getByRole` with accessible name
+2. `getByLabel` for form fields
+3. `getByPlaceholder` when no label exists
+4. `getByTestId` (`data-qa`) when roles/labels are ambiguous
+5. `getByText` only for genuinely static UI text
+6. CSS / XPath forbidden unless explicitly approved, with a code comment explaining why
+
+## Page Object contract
+
+- One class per page, extends `BasePage`; constructor takes `page: Page` only
+- All locators are `readonly` and assigned in the constructor
+- Actions return `Promise<void>` or the next page object
+- **Action methods for repeated steps.** When the same sequence of 2+ interactions appears in more than one test, or more than twice anywhere, add an action method to the page object that owns it. Name it for what the user does, keep it free of `expect()`, and return any data a test needs later (for example values read before the action). Do not wrap a step the test exists to verify, and do not build one large helper that hides several unrelated actions. Tests call the method; they do not copy its steps. Existing methods are the first choice: check the page objects before writing the steps out again.
+- No `expect()` in page objects; no business logic in tests
+- Perform a multi-step action through its page-object method (for example log in through `loginPage.login` or `loginPage.loginAsTestUser`). Use the individual locators directly only when a plan step asserts between the steps of that action.
+
+## Assertion rules
+
+- Web-first assertions only (`toBeVisible`, `toHaveText`, `toHaveURL`, `toHaveCount`)
+- Use `expect.soft` for a non-blocking check: one that no later step depends on (for example the checks at the end of a test, or independent fields of the same row or modal). Keep a normal `expect` when a later step needs it to hold (a row count before a reload, remove or click; a URL before checks on the new page) and for a test's only assertion. Plans mark soft steps with _(soft)_ so the generator copies them.
+- Never `page.waitForTimeout` or `waitForSelector`
+- Custom timeouts only with a justifying comment
+
+## Forbidden
+
+- Skipping, `fixme` or commenting out failing tests to get green
+- Masking a real failure: never use `test.fail()`, `test.skip()`, `test.fixme()`, retries, widened assertions or catch blocks to make a test that exposes a real app bug pass. A known bug stays **red**, asserts the expected behaviour, and carries `annotation: { type: 'issue', description: '<TICKET-ID>: <summary>' }`. Plans mark it `KNOWN BUG <TICKET-ID>`.
+- `page.evaluate` unless there is no Playwright alternative; `page.pause()` in committed code
+- Committing `.env`, credentials, `playwright/.auth/`, tokens, `allure-results/` or `allure-report/`
+- Clicking **Delete Account** in any test (it destroys the shared test account)
+- Changing `playwright.config.ts` or adding npm dependencies without asking
+
+## When unsure
+
+Ask before generating code. Prefer small focused changes. If a required file is missing, ask before creating it.
+
+## AI workflow (CLI + skills, no MCP agents)
+
+Planner, generator and healer are **roles played through the `playwright-cli` skill** (`.claude/skills/playwright-cli/`, see `references/test-generation.md`), not separate agent files. Start Claude Code from the project root and mention `playwright-cli` explicitly in the prompt. Prompt templates are in `README.md`. Review every generated diff: the healer must never weaken an assertion, add a timeout, or skip a test.
