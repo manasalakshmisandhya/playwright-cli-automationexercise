@@ -1,0 +1,32 @@
+name: Update visual snapshots # Manual only. Creates the Linux baseline screenshots for the visual tests.
+
+# Visual baselines are named per operating system (...-win32.png on Windows, ...-linux.png on
+# Linux). CI runs on Linux, so it needs its own set. Run this once (and again whenever a page
+# legitimately changes), download the artifact, copy the files into the repo and commit them.
+on:
+  workflow_dispatch: # Adds a "Run workflow" button. Nothing else starts this workflow.
+
+jobs:
+  update-snapshots:
+    runs-on: ubuntu-latest # Same OS as the real CI run, so the screenshots match it.
+    timeout-minutes: 20 # Kills a hung run.
+    env: # Variables available to every step.
+      BASE_URL: ${{ vars.BASE_URL || 'https://automationexercise.com' }} # App URL, with a default.
+      AE_EMAIL: ${{ secrets.AE_EMAIL }} # Test account (the signed-in visual tests log in).
+      AE_PASSWORD: ${{ secrets.AE_PASSWORD }} # From the repository secrets.
+      AE_NAME: ${{ secrets.AE_NAME }} # Display name shown after "Logged in as".
+    steps:
+      - uses: actions/checkout@v4 # Downloads your repo code onto the machine.
+      - uses: actions/setup-node@v4 # Installs Node.js.
+        with:
+          node-version: lts/* # Latest long-term-support Node.
+          cache: npm # Caches npm downloads so installs are faster.
+      - run: npm ci # Installs the exact versions from package-lock.json.
+      - run: npx playwright install --with-deps chromium # Visual tests run on Chromium only.
+      - run: npx playwright test tests/e2e/visual --project=chromium --project=chromium-authenticated --update-snapshots # Runs only the visual specs and writes the screenshots instead of comparing.
+      - uses: actions/upload-artifact@v4 # Saves the new screenshots as a download.
+        with:
+          name: linux-visual-snapshots # Name of the download on the run page.
+          path: tests/e2e/visual/**/*-linux.png # Only the Linux files. Folders below tests/e2e/visual are kept.
+          if-no-files-found: error # Fail loudly if nothing was written.
+          retention-days: 7 # Deleted after 7 days.
