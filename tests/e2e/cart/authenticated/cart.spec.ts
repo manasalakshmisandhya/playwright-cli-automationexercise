@@ -2,19 +2,16 @@ import { test, expect } from '../../../../src/fixtures';
 import { getHref } from '../../../../src/utils/locators';
 import { cartData, priceToNumber } from '../cart.data';
 
-// Every test here changes the cart of the one shared test account, so the whole file runs one test
-// after another, starts from an empty cart and empties it again afterwards. This is also the only
-// file that adds to or removes from the cart while logged in, so no other file can interfere.
-test.describe.configure({ mode: 'serial' });
+// Every test here changes a cart, so each one gets its own new user (the `cartUser` fixture creates
+// it through the API and deletes it afterwards). The cart starts empty, and no test, browser or
+// run can touch another test's cart, so the tests can run in parallel. The shared AE_* account is
+// not used here: start logged out, then sign in as the new user.
+test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('View cart (signed in)', () => {
-  test.beforeEach(async ({ cartPage }) => {
-    await cartPage.clearCart();
-  });
-
-  test.afterEach(async ({ cartPage }) => {
-    // Clean up even when the test failed.
-    await cartPage.clearCart();
+  test.beforeEach(async ({ loginPage, cartUser }) => {
+    await loginPage.goto();
+    await loginPage.login(cartUser.email, cartUser.password);
   });
 
   test.describe('1. Cart contents', () => {
@@ -177,28 +174,6 @@ test.describe('View cart (signed in)', () => {
       await productsPage.goto();
     });
 
-    test.describe('guest to signed-in', () => {
-      // 6.1 needs a guest, so drop the logged-in session this folder starts with.
-      test.use({ storageState: { cookies: [], origins: [] } });
-
-      test(
-        '6.1 guest cart items stay after login',
-        { tag: '@regression' },
-        async ({ productsPage, cartPage, loginPage }) => {
-          const { name, price } = await productsPage.addProductAndContinue(0);
-
-          await loginPage.goto();
-          await loginPage.loginAsTestUser();
-          await loginPage.header.openCart();
-
-          const line = cartPage.rowOf(name);
-          await expect(cartPage.itemRows).toHaveCount(1);
-          await expect.soft(line.quantity).toHaveText('1');
-          await expect.soft(line.total).toHaveText(price);
-        },
-      );
-    });
-
     test(
       '6.2 proceed to checkout opens the checkout page',
       { tag: '@regression' },
@@ -262,4 +237,28 @@ test.describe('View cart (signed in)', () => {
       },
     );
   });
+});
+
+// 6.1 needs a guest: the browser starts logged out, and the cart user signs in after adding a product.
+test.describe('View cart (guest to signed-in)', () => {
+  test.beforeEach(async ({ productsPage }) => {
+    await productsPage.goto();
+  });
+
+  test(
+    '6.1 guest cart items stay after login',
+    { tag: '@regression' },
+    async ({ productsPage, cartPage, loginPage, cartUser }) => {
+      const { name, price } = await productsPage.addProductAndContinue(0);
+
+      await loginPage.goto();
+      await loginPage.login(cartUser.email, cartUser.password);
+      await loginPage.header.openCart();
+
+      const line = cartPage.rowOf(name);
+      await expect(cartPage.itemRows).toHaveCount(1);
+      await expect.soft(line.quantity).toHaveText('1');
+      await expect.soft(line.total).toHaveText(price);
+    },
+  );
 });

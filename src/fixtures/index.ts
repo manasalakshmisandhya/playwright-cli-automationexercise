@@ -1,6 +1,7 @@
 import { test as base } from '@playwright/test';
 import { allure } from 'allure-playwright';
-import { ApiClient } from '../api/ApiClient';
+import { ApiClient, type ApiUser } from '../api/ApiClient';
+import { buildUser } from '../api/buildUser';
 import { ApiListPage } from '../pages/ApiListPage';
 import { ContactUsPage } from '../pages/ContactUsPage';
 import { HomePage } from '../pages/HomePage';
@@ -26,6 +27,7 @@ type Fixtures = {
   blockAds: void;
   allureLabels: void;
   apiClient: ApiClient;
+  cartUser: ApiUser;
   categoryProductsPage: CategoryProductsPage;
   brandProductsPage: BrandProductsPage;
   productDetailsPage: ProductDetailsPage;
@@ -62,6 +64,18 @@ export const test = base.extend<Fixtures>({
   ],
   apiClient: async ({ request }, use) => {
     await use(new ApiClient(request));
+  },
+  // A new throwaway user for one test, created through the site's API and deleted afterwards, even
+  // when the test fails. The cart tests use it so they never share a cart with other tests or
+  // browsers. It only ever deletes a user created here, never the shared AE_* account.
+  cartUser: async ({ apiClient }, use) => {
+    const user = buildUser();
+    const created = await apiClient.createUser(user);
+    if (created.responseCode !== 201) {
+      throw new Error(`Could not create the test user: ${JSON.stringify(created)}`);
+    }
+    await use(user);
+    await apiClient.deleteUser(user.email, user.password);
   },
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));

@@ -6,7 +6,7 @@
 
 Explored live with `playwright-cli`: first from a logged-out browser equivalent to the seed (`tests/seed.spec.ts`: logged out, on `/login`; the debug-attach session dropped between commands, so a fresh `playwright-cli open` was used instead), then logged in to see checkout and what happens to a guest cart on login. Products were added from `/products`.
 
-**Where the scenarios run:** logged in by default (project `chromium-authenticated`). Only the guest checkout modal (section 4) runs logged out; 6.1 starts as a guest and logs in during the test. Because the logged-in cart is one shared server-side cart, the logged-in file runs serially and empties the cart before and after each test.
+**Where the scenarios run:** each cart test signs in as its own new user (the `cartUser` fixture creates it through the API and deletes it afterwards), so the cart starts empty and tests never share a cart. The file lives in `authenticated/` but starts logged out. Only the guest checkout modal (section 4) runs without signing in; 6.1 starts as a guest and signs in as the new user during the test.
 
 ### Page structure (observed live)
 
@@ -41,14 +41,14 @@ Explored live with `playwright-cli`: first from a logged-out browser equivalent 
 - Existing `CartPage` has `itemRows`, `item.description/price/quantity/total`. Not yet present: empty-state message, remove control, checkout button, checkout modal, subscription. Ask before extending it.
 - **Logged-in tests share one account** (and one server-side cart). Section 6 therefore (a) empties the cart before and after each test, even on failure (one page-object helper such as `clearCart()`, ask before adding it), and (b) runs serially with `test.describe.configure({ mode: 'serial' })` at the top of its file because `playwright.config.ts` has `fullyParallel: true`. `playwright.config.ts` is not changed. Caveat: in serial mode one failure skips the rest of the file; a retry reruns the whole file and starts clean. Never click **Delete Account**.
 - **Wait for `load` before clicking Proceed To Checkout or a remove icon.** The site binds those click handlers only after the page has fully loaded; an earlier click does nothing (no modal, no removal). Found while running the tests; handled in `CartPage.proceedToCheckout()` and `CartPage.removeItem()`.
-- **Guest and account carts add up on login:** if the account's cart already holds the same product, the quantity becomes 2 (seen when a failed run left an item behind). 6.1 therefore needs an empty account cart, which the cleanup in section 6 provides.
+- **Guest and account carts add up on login:** if the account's cart already holds the same product, the quantity becomes 2 (seen when a failed run left an item behind). 6.1 therefore signs in as a brand-new user, whose cart is empty.
 - Third-party ads and the "heavy load (queue full)" error page can interfere; assert on URLs, titles and elements, not on the `load` event.
 
 ## Test Scenarios
 
 **Files:**
 
-- Sections 1, 2, 3, 5 and 6 (logged in, project `chromium-authenticated`, serial, cart emptied before and after each test): `tests/e2e/cart/authenticated/cart.spec.ts`, test data in `tests/e2e/cart/cart.data.ts`. This file also holds the Products plan scenario 6.1 (add to cart from the list), because it changes the same cart.
+- Sections 1, 2, 3, 5 and 6 (each test signs in as its own new user from the `cartUser` fixture, so they run in parallel): `tests/e2e/cart/authenticated/cart.spec.ts`, test data in `tests/e2e/cart/cart.data.ts`. This file also holds the Products plan scenario 6.1 (add to cart from the list), because it changes the same cart.
 - Section 4 (logged out, project `chromium`): `tests/e2e/cart/cart-guest.spec.ts`.
 
 Each numbered section below becomes a nested `test.describe`; each scenario becomes one `test()` titled with its number.
