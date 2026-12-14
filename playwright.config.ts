@@ -15,6 +15,9 @@ if (targetEnv) {
   }
   dotenv.config({ path: envFile, quiet: true });
 }
+// Allure keeps its default step detail, so every Playwright step (including Fill "<value>") is
+// shown and typed credentials are readable in the raw results. CI removes traces and videos and
+// replaces the account email and password with *** before the report is built (merge-reports job).
 const allureReporter = [
   'allure-playwright',
   {

@@ -1,4 +1,5 @@
 import { test as base } from '@playwright/test';
+import { allure } from 'allure-playwright';
 import { ApiClient } from '../api/ApiClient';
 import { ApiListPage } from '../pages/ApiListPage';
 import { ContactUsPage } from '../pages/ContactUsPage';
@@ -12,6 +13,7 @@ import { CartPage } from '../pages/CartPage';
 import { CheckoutPage } from '../pages/CheckoutPage';
 import { ProductDetailsPage } from '../pages/ProductDetailsPage';
 import { CategoryProductsPage } from '../pages/CategoryProductsPage';
+import { allureLabels } from '../utils/allureLabels';
 
 type Fixtures = {
   loginPage: LoginPage;
@@ -22,6 +24,7 @@ type Fixtures = {
   apiListPage: ApiListPage;
   contactUsPage: ContactUsPage;
   blockAds: void;
+  allureLabels: void;
   apiClient: ApiClient;
   categoryProductsPage: CategoryProductsPage;
   brandProductsPage: BrandProductsPage;
@@ -37,6 +40,22 @@ export const test = base.extend<Fixtures>({
   blockAds: [
     async ({ context }, use) => {
       await context.route(AD_HOSTS, (route) => route.abort());
+      await use();
+    },
+    { auto: true },
+  ],
+  // Adds the Allure epic, feature, story and severity labels to every test (see allureLabels.ts).
+  allureLabels: [
+    // Playwright needs a destructuring pattern here, even though no fixture is used.
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use, testInfo) => {
+      await allure.labels(
+        ...allureLabels({
+          file: testInfo.file,
+          titlePath: testInfo.titlePath,
+          tags: testInfo.tags,
+        }),
+      );
       await use();
     },
     { auto: true },

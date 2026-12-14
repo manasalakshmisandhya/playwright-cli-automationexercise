@@ -125,7 +125,8 @@ npm run allure:open
 
 - **History:** before `allure:generate`, copy `allure-report/history` into `allure-results/history` and replace the old folder. The name must be exactly `history`. `allure:generate` uses `--clean`, so generating without the copy loses the history. `npm run allure:serve` is a quick look that leaves `allure-report/` alone.
 - **Environment info:** the Overview page shows BASE_URL, OS, Node version and run mode, set by `environmentInfo` in `playwright.config.ts`.
-- **Private report:** Allure shows each Playwright step with the value typed, so the account email and password are visible in the report. Do not share or publish it.
+- **Credentials:** Allure keeps every Playwright step, including `Fill "<value>"`, so a report built locally shows the typed email and password: keep it private. In CI, the `merge-reports` job removes traces and videos and replaces both values with `***` before the report is published. Screenshots are not changed, so a failed-login screenshot can still show the email.
+- **Labels:** every test gets an epic, feature (folder), story (nearest `describe`) and severity (`@smoke` is critical, `@regression` normal) from one fixture, so the Behaviors and Severity tabs are filled.
 
 ## Conventions
 
@@ -163,7 +164,7 @@ flowchart LR
 | Manual (Actions tab, Run workflow) | your choice  | per environment above    |
 
 - **Secrets:** add `AE_EMAIL`, `AE_PASSWORD`, `AE_NAME` as repository secrets. A GitHub Environment (`dev`, `qa`, `production`) can override them, and can set its own `BASE_URL`.
-- **Reports:** download `playwright-report` and `allure-report` from the run page. The run summary shows the pass rate. Allure shows typed values, so keep it private.
+- **Reports:** download `playwright-report` and `allure-report` from the run page. The run summary shows the pass rate. The latest Allure report is also published to GitHub Pages by the `publish-report` job (turn Pages on once: Settings, Pages, Source: GitHub Actions).
 - **Visual tests:** screenshots are per platform (`-win32.png` locally, `-linux.png` in CI). Run **Update visual snapshots** from the Actions tab to regenerate the Linux ones after an intended UI change.
 - **Pre-commit:** Husky + lint-staged run ESLint and Prettier on staged files and the typecheck on the project before each commit.
 

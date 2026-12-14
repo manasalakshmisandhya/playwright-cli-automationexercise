@@ -97,8 +97,8 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report
           retention-days: 7
-      # Allure results hold typed values (account email and password) in step detail.
-      # Keep them as private run artifacts. Never publish them.
+      # The raw results still include traces and videos, which can show typed values.
+      # Keep this artifact private; only the cleaned report is published (merge-reports job).
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -112,6 +112,8 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [config, test]
     runs-on: ubuntu-latest
+    # Same environment as the test job, so the redaction step below reads the same AE_* secrets.
+    environment: ${{ needs.config.outputs.target }}
     steps:
       # Each job starts on a fresh machine, so repeat the setup.
       - uses: actions/checkout@v4
@@ -181,6 +183,72 @@ jobs:
             mkdir -p allure-results/history
             cp -r allure-history/. allure-results/history/
           fi
+      # Traces and videos can contain the typed account email and password. Remove them (and their
+      # entries in the result files) before the report is built, because the report is published.
+      - name: Remove traces and videos from the Allure results
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const dir = 'allure-results';
+          const drop = (a) => a.type === 'application/zip' || String(a.type).startsWith('video/');
+          const clean = (node) => {
+            for (const a of (node.attachments || []).filter(drop)) fs.rmSync(`${dir}/${a.source}`, { force: true });
+            node.attachments = (node.attachments || []).filter((a) => !drop(a));
+            (node.steps || []).forEach(clean);
+          };
+          for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('-result.json'))) {
+            const r = JSON.parse(fs.readFileSync(`${dir}/${f}`, 'utf8'));
+            clean(r);
+            fs.writeFileSync(`${dir}/${f}`, JSON.stringify(r));
+          }
+          JS
+      # Steps keep their detail (Fill "<value>"), so replace the account email and password with ***
+      # in every text result file. Screenshots are images and are not changed.
+      - name: Redact the account email and password from the Allure results
+        env:
+          AE_EMAIL: ${{ secrets.AE_EMAIL }}
+          AE_PASSWORD: ${{ secrets.AE_PASSWORD }}
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const dir = 'allure-results';
+          // Both the plain value and its JSON-escaped form (quotes and backslashes are escaped in .json).
+          const secrets = [process.env.AE_EMAIL, process.env.AE_PASSWORD]
+            .filter(Boolean)
+            .flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
+          let changed = 0;
+          for (const f of fs.readdirSync(dir)) {
+            if (/\.(png|jpe?g|gif|webm|zip)$/i.test(f)) continue;
+            const p = `${dir}/${f}`;
+            if (!fs.statSync(p).isFile()) continue;
+            const text = fs.readFileSync(p, 'utf8');
+            const out = secrets.reduce((t, v) => t.split(v).join('***'), text);
+            if (out !== text) {
+              fs.writeFileSync(p, out);
+              changed++;
+            }
+          }
+          console.log(`Redacted ${changed} file(s).`);
+          JS
+      # Adds the "Executor" widget: a link from the report back to this run.
+      - name: Write the Allure executor info
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          REPORT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          TARGET: ${{ needs.config.outputs.target }}
+        run: |
+          cat > allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "buildOrder": $RUN_NUMBER,
+            "buildName": "Run #$RUN_NUMBER ($TARGET)",
+            "buildUrl": "$RUN_URL",
+            "reportName": "Allure report",
+            "reportUrl": "$REPORT_URL"
+          }
+          EOF
       - run: npm run allure:generate
       - name: Save Allure history for the next run
         run: |
@@ -191,3 +259,24 @@ jobs:
           name: allure-report
           path: allure-report
           retention-days: 14
+      # The same report as a GitHub Pages bundle, for the publish-report job below.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report
+
+  # Publishes the latest Allure report to GitHub Pages. Needs Pages switched on once:
+  # Settings, Pages, Source: GitHub Actions. Until then this job fails without failing the run.
+  publish-report:
+    needs: merge-reports
+    if: ${{ !cancelled() && needs.merge-reports.result == 'success' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
