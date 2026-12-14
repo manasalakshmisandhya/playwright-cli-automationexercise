@@ -1,6 +1,8 @@
-# automationexercise-playwright
+# playwright-cli-automationexercise
 
-UI test automation framework for [automationexercise.com](https://automationexercise.com), built with **Playwright + TypeScript**, the **Page Object Model**, custom fixtures, saved-session auth, and sharded CI on GitHub Actions. Test plans and specs are produced with an AI planner → generator → healer workflow driven by the `playwright-cli` skill, then reviewed by hand.
+[![Playwright tests](https://github.com/manasalakshmisandhya/playwright-cli-automationexercise/actions/workflows/ci.yml/badge.svg)](https://github.com/manasalakshmisandhya/playwright-cli-automationexercise/actions/workflows/ci.yml)
+
+UI and API test automation framework for [automationexercise.com](https://automationexercise.com), built with **Playwright + TypeScript**, the **Page Object Model**, custom fixtures, saved-session auth, API tests, visual regression, and sharded multi-browser CI on GitHub Actions with Allure reporting. Test plans and specs are produced with an AI planner → generator → healer workflow driven by the `playwright-cli` skill, then reviewed by hand.
 
 ## Architecture
 
@@ -10,20 +12,61 @@ flowchart LR
   fx --> po["src/pages (Page Objects)"]
   po --> comp["src/pages/components"]
   setup["tests/auth.setup.ts"] -->|storageState| spec
-  env["src/utils/env.ts + .env"] --> setup
+  env["src/utils/env.ts + .env.<env>"] --> setup
   cfg["playwright.config.ts"] --> spec
 ```
 
 ```
-.github/workflows/ci.yml   typecheck + lint + sharded tests + merged HTML report
-src/pages/                 BasePage, LoginPage, HomePage, components/HeaderComponent
-src/fixtures/index.ts      single test.extend(): page objects, ad blocking
-src/utils/env.ts           typed env access
-tests/auth.setup.ts        logs in once, saves session (gitignored)
-tests/e2e/<area>/          specs; tests/e2e/<area>/authenticated/ start logged in
-tests/seed.spec.ts         starting point for the AI prompts
-specs/                     Markdown test plans
-CLAUDE.md                  project rules for Claude Code
+playwright-cli-automationexercise/
+│
+├── .github/workflows/           # GitHub Actions
+│   ├── ci.yml                   # Static checks, sharded tests, Allure report, pass rate
+│   └── update-snapshots.yml     # Manual: generates Linux visual baselines
+│
+├── .husky/                      # Pre-commit hook (lint-staged + typecheck)
+├── .claude/skills/              # playwright-cli skill used by the AI workflow
+│
+├── src/                         # Source code
+│   ├── pages/                   # Page Object Models (BasePage, LoginPage, CartPage, ...)
+│   │   └── components/          # Shared UI (HeaderComponent)
+│   ├── api/                     # ApiClient: one method per REST endpoint (no assertions)
+│   ├── fixtures/                # Single test.extend(): page objects, apiClient, ad blocking
+│   └── utils/                   # env.ts (typed env), locators, text
+│
+├── tests/                       # Test specifications (.spec.ts)
+│   ├── auth.setup.ts            # Logs in once, saves the session (gitignored)
+│   ├── seed.spec.ts             # Starting point for the AI prompts
+│   └── e2e/                     # One folder per app area
+│       ├── api/                 # API tests + api.data.ts (inputs and expected values)
+│       ├── cart/                # Cart specs + cart.data.ts
+│       ├── home/
+│       ├── login/
+│       ├── navigation/
+│       ├── products/
+│       └── visual/              # Visual regression + per-platform snapshots
+│                                # (authenticated/ in each area starts logged in)
+│
+├── specs/                       # Markdown test plans (numbered scenarios + tags)
+│
+├── allure-results/              # Allure raw results (gitignored)
+├── allure-report/               # Generated Allure report (gitignored)
+├── playwright-report/           # Playwright HTML report (gitignored)
+├── test-results/                # Traces, screenshots, videos of failures (gitignored)
+├── playwright/.auth/            # Saved login sessions (gitignored)
+│
+├── .env.dev                     # Dev (default for plain runs): BASE_URL and account (gitignored)
+├── .env.qa                      # QA: BASE_URL and account (gitignored)
+├── .env.prod                    # Production: BASE_URL and account, same as QA (gitignored)
+├── .env.example                 # Template with empty values (committed)
+├── eslint.config.mjs            # ESLint configuration
+├── .prettierrc                  # Prettier configuration
+├── .gitignore                   # Git ignore rules
+├── .gitattributes               # Line-ending rules (LF)
+├── tsconfig.json                # TypeScript configuration
+├── package.json                 # Dependencies & scripts
+├── package-lock.json            # Lock file
+├── playwright.config.ts         # Playwright configuration (projects, reporters)
+└── CLAUDE.md                    # Project rules for Claude Code
 ```
 
 ## Setup
@@ -31,10 +74,10 @@ CLAUDE.md                  project rules for Claude Code
 ```powershell
 npm ci
 npx playwright install chromium firefox chrome
-copy .env.example .env     # then fill in AE_EMAIL, AE_PASSWORD, AE_NAME
+copy .env.example .env.dev  # then fill in AE_EMAIL, AE_PASSWORD, AE_NAME (repeat for .env.qa / .env.prod)
 ```
 
-Register a throwaway account on the site first. Never commit `.env`.
+Register a throwaway account on the site first. Never commit the `.env.*` files.
 
 ## Running
 
@@ -52,7 +95,7 @@ Register a throwaway account on the site first. Never commit `.env`.
 
 ### Running against another environment
 
-Each environment has its own gitignored file with its `BASE_URL` and account: `.env.dev`, `.env.qa`, `.env.prod`. There are two ways to pick one. `npm test` with neither uses `.env`.
+Each environment has its own gitignored file with its `BASE_URL` and account: `.env.dev`, `.env.qa`, `.env.prod`. There are two ways to pick one. A plain `npm test` with neither uses `.env.dev`.
 
 ```powershell
 # 1. Scripts (load the file with Node's --env-file)
@@ -65,7 +108,7 @@ $env:TEST_ENV = 'qa'                     # bash: export TEST_ENV=qa
 npx playwright test
 ```
 
-`TEST_ENV=qa` loads `.env.qa` first, then `.env` for anything it does not set. Values already set in the shell or CI are never overridden. A `TEST_ENV` with no matching file stops with an error instead of falling back to `.env`.
+`TEST_ENV=qa` loads `.env.qa`, and with no `TEST_ENV` the dev file is loaded. Values already set in the shell are never overridden. A selected environment with no matching file stops with an error instead of falling back to another account. CI reads no file.
 
 Never commit these files. In CI the same values come from GitHub Environments (`dev`, `qa`, `production`).
 
@@ -88,9 +131,41 @@ npm run allure:open
 
 Locator priority is role → label → placeholder → `data-qa` test id → text; no XPath, no `waitForTimeout`, web-first assertions only. Specs import `test`/`expect` from `src/fixtures`. Tests are tagged `@smoke` / `@regression`. Full rules are in [CLAUDE.md](CLAUDE.md).
 
+### API tests
+
+API specs (`tests/e2e/api/`) use the `apiClient` fixture, the API equivalent of a page object. They never call `request` directly and never write an endpoint path.
+
+- **`src/api/ApiClient.ts`** has one method per endpoint (`getProducts()`, `createUser(user)`), returns the parsed JSON body and contains no `expect()`. To cover a new endpoint, add a method there.
+- **`tests/e2e/api/api.data.ts`** holds every input (`buildUser()`, `NO_SUCH_USER`) and every expected value (`RESPONSES`, `MESSAGES`, `PRODUCT_SHAPE`). Specs contain only steps and assertions such as `expect(body).toMatchObject(RESPONSES.notSupported)`.
+- The API always answers HTTP 200; the real status is `responseCode` in the body, so assert on that.
+- Tests that create accounts use a random user from `buildUser()` and delete it in `afterEach`. They never touch the shared `AE_*` account.
+
 ## CI
 
-`.github/workflows/ci.yml` runs static checks, then tests in 2 shards, and merges the blob reports into one HTML report artifact. Add `AE_EMAIL`, `AE_PASSWORD`, `AE_NAME` as repository secrets.
+`.github/workflows/ci.yml` picks the environment and tag filter from the trigger, then runs the tests in 2 shards on 3 browsers and merges the results into one report.
+
+```mermaid
+flowchart LR
+  trig["PR / develop / release/** / release published / manual"] --> cfg["config: environment + tag filter"]
+  cfg --> sc["static checks: typecheck, lint, format"]
+  sc --> t1["test shard 1/2"]
+  sc --> t2["test shard 2/2"]
+  t1 --> m["merge-reports"]
+  t2 --> m
+  m --> out["Playwright HTML + Allure report + pass rate in run summary"]
+```
+
+| Trigger                            | Environment  | Tests                    |
+| ---------------------------------- | ------------ | ------------------------ |
+| Pull request, push to `develop`    | `dev`        | `@smoke`                 |
+| Push to `release/**`               | `qa`         | `@smoke` + `@regression` |
+| GitHub Release published           | `production` | `@smoke`                 |
+| Manual (Actions tab, Run workflow) | your choice  | per environment above    |
+
+- **Secrets:** add `AE_EMAIL`, `AE_PASSWORD`, `AE_NAME` as repository secrets. A GitHub Environment (`dev`, `qa`, `production`) can override them, and can set its own `BASE_URL`.
+- **Reports:** download `playwright-report` and `allure-report` from the run page. The run summary shows the pass rate. Allure shows typed values, so keep it private.
+- **Visual tests:** screenshots are per platform (`-win32.png` locally, `-linux.png` in CI). Run **Update visual snapshots** from the Actions tab to regenerate the Linux ones after an intended UI change.
+- **Pre-commit:** Husky + lint-staged run ESLint and Prettier on staged files and the typecheck on the project before each commit.
 
 ## AI-assisted workflow
 

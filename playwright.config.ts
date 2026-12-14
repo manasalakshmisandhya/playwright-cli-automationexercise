@@ -4,20 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { env, STORAGE_STATE } from './src/utils/env';
 
-// TEST_ENV=qa loads .env.qa first, then .env for anything it does not set. Values already in
-// the shell or CI are never overridden. A missing file throws, so a typo cannot silently run
-// against the wrong account.
-const envFile = env.testEnv ? `.env.${env.testEnv}` : undefined;
-if (envFile && !fs.existsSync(envFile)) {
-  throw new Error(`TEST_ENV=${env.testEnv} but ${envFile} does not exist. Create it first.`);
-}
-dotenv.config({ path: envFile ? [envFile, '.env'] : ['.env'], quiet: true });
-
 const isCI = !!process.env.CI;
-
-// Allure keeps its default step detail, so every Playwright step (including Fill "<value>")
-// is shown and typed credentials are readable: keep the report private.
-// `environmentInfo` fills the "Environment" widget on the report overview page.
+const targetEnv = env.testEnv ?? (isCI ? undefined : 'dev');
+if (targetEnv) {
+  const envFile = `.env.${targetEnv}`;
+  if (!fs.existsSync(envFile)) {
+    throw new Error(
+      `Environment "${targetEnv}" selected but ${envFile} does not exist. Create it first.`,
+    );
+  }
+  dotenv.config({ path: envFile, quiet: true });
+}
 const allureReporter = [
   'allure-playwright',
   {
@@ -39,7 +36,6 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   // CI writes blob reports (merged into one HTML report after sharding); locally use HTML.
-  // reporter: isCI ? [['blob'], ['github']] : [['list'], ['html', { open: 'never' }]],
   reporter: isCI
     ? [['blob'], ['github'], allureReporter]
     : [['list'], ['html', { open: 'never' }], allureReporter],
@@ -74,20 +70,16 @@ export default defineConfig({
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
     },
-    // Extra browsers. Visual tests stay on Chromium only: baselines are per browser and OS.
     {
-      // Installed Google Chrome (channel), not the bundled Chromium.
       name: 'chrome',
       testIgnore: [/.*\.setup\.ts/, /.*\/authenticated\/.*/, /.*\/visual\/.*/, /.*\/api\/.*/],
       use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     },
     {
-      // Depends on the previous browser's logged-in project so the shared account and its
-      // server-side cart are never used by two browsers at the same time.
       name: 'chrome-authenticated',
       testMatch: /.*\/authenticated\/.*\.spec\.ts/,
       testIgnore: /.*\/visual\/.*/,
-      dependencies: ['setup', 'chromium-authenticated'],
+      dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], channel: 'chrome', storageState: STORAGE_STATE },
     },
     {
@@ -99,7 +91,7 @@ export default defineConfig({
       name: 'firefox-authenticated',
       testMatch: /.*\/authenticated\/.*\.spec\.ts/,
       testIgnore: /.*\/visual\/.*/,
-      dependencies: ['setup', 'chrome-authenticated'],
+      dependencies: ['setup'],
       use: { ...devices['Desktop Firefox'], storageState: STORAGE_STATE },
     },
   ],

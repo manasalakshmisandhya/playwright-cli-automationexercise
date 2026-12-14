@@ -230,3 +230,26 @@ All scenarios in this section are read-only: no real credentials are submitted.
   - **And** the **Logout** link is visible
   - **And** "Logged in as" `AE_NAME` is visible
   - **And** the "Signup / Login" link is not present
+
+### 4. Rejected Credentials (data-driven)
+
+**Seed:** `tests/seed.spec.ts` (opens `/login`, logged out, via the `loginPage` fixture)
+
+**Data:** `tests/e2e/login/login.data.ts` (`REJECTED_CREDENTIALS`). One test is generated per row. None of the emails is a registered account, so the shared test account cannot be locked.
+
+#### 4.1. rejected-credentials-show-an-error
+
+**Tags:** @regression
+
+| Row | Email | Password |
+| --- | --- | --- |
+| unregistered email with a plus tag | `nobody+tag@example.com` | `Passw0rd!` |
+| password made only of spaces | `nobody@example.com` | three spaces |
+| very long password | `nobody@example.com` | 200 characters |
+| quote characters in the password | `nobody@example.com` | `' OR '1'='1` |
+
+- **Given** the user is logged out on `/login`
+- **When** the user logs in with the email and password of the row
+  - **Then** the URL stays `/login`
+  - **And** "Your email or password is incorrect!" is visible
+  - **And** there is no "Logged in as" banner and no Logout link

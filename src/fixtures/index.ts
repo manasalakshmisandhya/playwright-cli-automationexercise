@@ -1,4 +1,5 @@
 import { test as base } from '@playwright/test';
+import { ApiClient } from '../api/ApiClient';
 import { ApiListPage } from '../pages/ApiListPage';
 import { ContactUsPage } from '../pages/ContactUsPage';
 import { HomePage } from '../pages/HomePage';
@@ -21,6 +22,7 @@ type Fixtures = {
   apiListPage: ApiListPage;
   contactUsPage: ContactUsPage;
   blockAds: void;
+  apiClient: ApiClient;
   categoryProductsPage: CategoryProductsPage;
   brandProductsPage: BrandProductsPage;
   productDetailsPage: ProductDetailsPage;
@@ -39,6 +41,9 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
+  apiClient: async ({ request }, use) => {
+    await use(new ApiClient(request));
+  },
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
   },

@@ -15,7 +15,7 @@ function required(name: string): string {
 // Getters, not plain values: playwright.config.ts loads the .env files after importing this
 // module, so values read at import time would miss them.
 export const env = {
-  /** Which environment file to load: TEST_ENV=qa loads .env.qa. Unset means just .env. */
+  /** Which environment file to load: TEST_ENV=qa loads .env.qa. Unset means dev locally and no file in CI. */
   get testEnv(): string | undefined {
     return process.env.TEST_ENV || undefined;
   },

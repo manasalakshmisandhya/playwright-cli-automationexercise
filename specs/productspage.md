@@ -97,6 +97,31 @@
   - **Then** the heading "Searched Products" is visible *(soft)*
   - **And** the same products are listed as for the first search *(soft)*
 
+#### 1.5. searching-a-word-lists-products (data-driven)
+
+**Tags:** @regression
+
+**Data:** `MATCHING_TERMS` in `tests/e2e/products/products.data.ts` (`dress`, `top`, `jeans`, `tshirt`, `saree`). One test per word. Observed live: 9, 14, 3, 6 and 3 products.
+
+**Note:** the result names do not all contain the word (a product from the matching category is listed too), so the scenario only checks that something is listed.
+
+- **Given** the user is on the Products page
+- **When** the user searches for the word of the row
+  - **Then** the URL contains `/products?search=` *(soft)*
+  - **And** the heading "Searched Products" is visible *(soft)*
+  - **And** at least one product is listed *(soft)*
+
+#### 1.6. searching-a-word-lists-no-products (data-driven)
+
+**Tags:** @regression
+
+**Data:** `NO_RESULT_TERMS` in `tests/e2e/products/products.data.ts` (`zzzzqqqq`, `xylophone`, `12345`). One test per word.
+
+- **Given** the user is on the Products page
+- **When** the user searches for the word of the row
+  - **Then** the heading "Searched Products" is visible *(soft)*
+  - **And** no products are listed *(soft)*
+
 ### 2. Page Content
 
 **Seed:** `tests/seed.spec.ts` (opens `/login`, logged out), then the user opens the Products page.

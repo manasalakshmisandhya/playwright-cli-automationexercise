@@ -15,11 +15,11 @@ The site publishes a REST API (`https://automationexercise.com/api_list`) for pr
 
 ### Notes
 
-- **Spec file:** `tests/e2e/api/api.spec.ts`. Data and messages are in `api.data.ts`. Helpers are in `src/utils/api.ts`.
+- **Spec file:** `tests/e2e/api/api.spec.ts`. Data and messages are in `api.data.ts`. The client is `src/api/ApiClient.ts`, used through the `apiClient` fixture.
 - **Project:** these specs run only in the `api` project (no browser), not in the three browser projects.
-- **Test users:** the account scenarios (section 5) create their own user with random data (`buildUser`) and delete it afterwards, even when the test fails. They never touch the `AE_*` account. A new user is created through the API only; the UI "Delete Account" button is never used.
+- **Test users:** the account scenarios (section 5) create their own user with random data (`buildUser` in `api.data.ts`) and delete it afterwards, even when the test fails. They never touch the `AE_*` account. A new user is created through the API only; the UI "Delete Account" button is never used.
 - **The catalogue changes**, so product and brand tests check structure and read real values at run time.
-- Page objects: none. Tests call the helpers in `src/utils/api.ts`.
+- Page objects: none. Tests call the `apiClient` fixture (`src/api/ApiClient.ts`); inputs and expected values (messages, response codes, response shapes, `buildUser`) are in `api.data.ts`.
 
 ## Test Scenarios
 

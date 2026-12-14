@@ -1,42 +1,43 @@
-name: Playwright tests # Name shown in the GitHub Actions tab.
+name: Playwright tests
 # Which tests run depends on where the code was pushed:
 #   dev         pull requests and pushes to develop      smoke only
 #   qa          pushes to release/**                     smoke + regression
 #   production  a published GitHub release               smoke only
 # "Run workflow" (workflow_dispatch) lets you pick any of the three by hand.
 # All runs use all three browsers (chromium, chrome, firefox).
-on: # What starts the workflow.
-  pull_request: # Every PR, to any branch. This is the merge gate (dev smoke).
+on:
+  pull_request:
   push:
-    branches: [develop, 'release/**'] # Runs on every push to develop or release branches.
+    branches: [develop, 'release/**']
   release:
-    types: [published] # A published GitHub release counts as a production deployment.
-  workflow_dispatch: # Adds a "Run workflow" button for manual runs.
+    types: [published]
+  workflow_dispatch:
     inputs:
-      environment: # Dropdown shown on the "Run workflow" button.
-        description: Environment to test # Label for the dropdown.
-        type: choice # A fixed list of choices.
-        options: [dev, qa, production] # The choices you can pick from.
-        default: dev # Pre-selected choice.
+      environment:
+        description: Environment to test
+        type: choice
+        options: [dev, qa, production]
+        default: dev
 
-concurrency: # Limits how many runs of this workflow go at once.
-  group: ${{ github.workflow }}-${{ github.ref }} # One group per workflow and branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
   # Only superseded PR runs are cancelled. QA and production runs always finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # True only for PRs.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides the target environment and the tag filter once, so later jobs just read them.
   config:
-    runs-on: ubuntu-latest # GitHub-hosted Linux machine.
-    outputs: # Values other jobs can read as needs.config.outputs.<name>.
-      target: ${{ steps.pick.outputs.target }} # dev, qa or production.
-      grep: ${{ steps.pick.outputs.grep }} # Tag filter passed to Playwright.
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.pick.outputs.target }}
+      grep: ${{ steps.pick.outputs.grep }}
     steps:
-      - id: pick # Id lets the outputs above point at this step.
-        env: # Passed as variables so the script never has the values pasted into it.
-          EVENT: ${{ github.event_name }} # What triggered the run (push, release, ...).
-          REF_NAME: ${{ github.ref_name }} # Branch or tag name.
-          INPUT_ENV: ${{ inputs.environment }} # Dropdown choice (manual runs only).
+      - id: pick
+        # Passed as variables so the script never has the values pasted into it.
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_ENV: ${{ inputs.environment }}
         run: |
           case "$EVENT" in
             workflow_dispatch) target="$INPUT_ENV" ;;
@@ -49,89 +50,95 @@ jobs:
           echo "grep=$grep" >> "$GITHUB_OUTPUT"
           echo "Target environment: $target, tag filter: $grep"
 
-  static-checks: # Fast checks first. If they fail, the browser tests never start.
-    runs-on: ubuntu-latest # GitHub-hosted Linux machine.
+  # Fast checks first. If they fail, the browser tests never start.
+  static-checks:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4 # Downloads your repo code onto the machine.
-      - uses: actions/setup-node@v4 # Installs Node.js.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: lts/* # Latest long-term-support Node.
-          cache: npm # Caches npm downloads so installs are faster.
-      - run: npm ci # Installs the exact versions from package-lock.json.
-      - run: npm run typecheck # TypeScript compiler check (tsc --noEmit).
-      - run: npm run lint # ESLint, including the "import test from src/fixtures" rule.
-      - run: npm run format:check # Prettier check. Reports problems, changes nothing.
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
 
   test:
-    needs: [config, static-checks] # Waits for both jobs to pass.
-    runs-on: ubuntu-latest # GitHub-hosted Linux machine.
-    timeout-minutes: 30 # Kills a hung run.
+    needs: [config, static-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     # GitHub Environments named dev, qa and production. Each can hold its own BASE_URL
     # variable and AE_* secrets; anything it does not define falls back to the repository's.
-    environment: ${{ needs.config.outputs.target }} # Picks dev, qa or production.
+    environment: ${{ needs.config.outputs.target }}
     strategy:
-      fail-fast: false # If one shard fails, the other still finishes.
+      fail-fast: false
       matrix:
-        shard: [1, 2] # Starts two parallel copies of this job, one per half of the tests.
-    env: # Variables available to every step in this job.
-      BASE_URL: ${{ vars.BASE_URL || 'https://automationexercise.com' }} # App URL, with a default.
-      AE_EMAIL: ${{ secrets.AE_EMAIL }} # Test account email, from GitHub secrets.
-      AE_PASSWORD: ${{ secrets.AE_PASSWORD }} # Test account password, from GitHub secrets.
-      AE_NAME: ${{ secrets.AE_NAME }} # Test account display name, from GitHub secrets.
-      GREP: ${{ needs.config.outputs.grep }} # Tag filter chosen by the config job.
+        shard: [1, 2]
+    env:
+      BASE_URL: ${{ vars.BASE_URL || 'https://automationexercise.com' }}
+      AE_EMAIL: ${{ secrets.AE_EMAIL }}
+      AE_PASSWORD: ${{ secrets.AE_PASSWORD }}
+      AE_NAME: ${{ secrets.AE_NAME }}
+      GREP: ${{ needs.config.outputs.grep }}
     steps:
-      - uses: actions/checkout@v4 # Downloads your repo code onto the machine.
-      - uses: actions/setup-node@v4 # Installs Node.js.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: lts/* # Latest long-term-support Node.
-          cache: npm # Caches npm downloads so installs are faster.
-      - run: npm ci # Installs the exact versions from package-lock.json.
-      - run: npx playwright install --with-deps chromium firefox chrome # Browsers plus Linux libraries.
-      - run: npx playwright test --grep "$GREP" --shard=${{ matrix.shard }}/${{ strategy.job-total }} # Runs this shard's half of the filtered tests.
-      - uses: actions/upload-artifact@v4 # Saves files from this run so other jobs can use them.
-        if: ${{ !cancelled() }} # Upload even when tests failed.
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox chrome
+      - run: npx playwright test --grep "$GREP" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        # Upload even when tests failed.
+        if: ${{ !cancelled() }}
         with:
-          name: blob-report-${{ matrix.shard }} # blob-report-1 or blob-report-2.
-          path: blob-report # Folder written by Playwright's blob reporter.
-          retention-days: 7 # Deleted after 7 days.
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 7
       # Allure results hold typed values (account email and password) in step detail.
       # Keep them as private run artifacts. Never publish them.
-      - uses: actions/upload-artifact@v4 # Saves this shard's Allure results.
-        if: ${{ !cancelled() }} # Upload even when tests failed.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
-          name: allure-results-${{ matrix.shard }} # allure-results-1 or allure-results-2.
-          path: allure-results # Folder written by the Allure reporter.
-          retention-days: 7 # Deleted after 7 days.
+          name: allure-results-${{ matrix.shard }}
+          path: allure-results
+          retention-days: 7
 
-  merge-reports: # Combines the shard results into one Playwright report and one Allure report.
-    if: ${{ !cancelled() }} # Runs even if tests failed, so you still get the reports.
-    needs: [config, test] # Waits for both shards.
-    runs-on: ubuntu-latest # GitHub-hosted Linux machine.
+  # Combines the shard results into one Playwright report and one Allure report.
+  merge-reports:
+    # Runs even if tests failed, so you still get the reports.
+    if: ${{ !cancelled() }}
+    needs: [config, test]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4 # Each job starts on a fresh machine, so repeat the setup.
-      - uses: actions/setup-node@v4 # Installs Node.js.
+      # Each job starts on a fresh machine, so repeat the setup.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: lts/* # Latest long-term-support Node.
-          cache: npm # Caches npm downloads so installs are faster.
+          node-version: lts/*
+          cache: npm
       # allure-commandline needs Java.
-      - uses: actions/setup-java@v4 # Installs Java.
+      - uses: actions/setup-java@v4
         with:
-          distribution: temurin # Free OpenJDK build.
-          java-version: '17' # Java version Allure runs on.
-      - run: npm ci # Installs the exact versions from package-lock.json.
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
 
       # Playwright HTML report
-      - uses: actions/download-artifact@v4 # Fetches the files the test job uploaded.
+      - uses: actions/download-artifact@v4
         with:
-          path: all-blob-reports # Where to put them.
-          pattern: blob-report-* # Both shards' blob reports.
-          merge-multiple: true # Put both into one folder.
-      - run: npx playwright merge-reports --reporter html ./all-blob-reports # Combines shards into one HTML report.
-      - name: Add pass rate to the run summary # Shows on the run's Summary page. Does not change pass or fail.
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+      - run: npx playwright merge-reports --reporter html ./all-blob-reports
+      # Shows on the run's Summary page. Does not change pass or fail.
+      - name: Add pass rate to the run summary
         env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: results.json # The JSON reporter writes its totals here.
-          TARGET: ${{ needs.config.outputs.target }} # dev, qa or production.
-          GREP: ${{ needs.config.outputs.grep }} # Tag filter used for this run.
+          PLAYWRIGHT_JSON_OUTPUT_FILE: results.json
+          TARGET: ${{ needs.config.outputs.target }}
+          GREP: ${{ needs.config.outputs.grep }}
         run: |
           npx playwright merge-reports --reporter json ./all-blob-reports
           node -e "
@@ -149,38 +156,38 @@ jobs:
           ].join('\n');
           require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + '\n');
           "
-      - uses: actions/upload-artifact@v4 # Publishes the HTML report as a download.
+      - uses: actions/upload-artifact@v4
         with:
-          name: playwright-report # Name of the download on the run page.
-          path: playwright-report # Folder to upload.
-          retention-days: 14 # Deleted after 14 days.
+          name: playwright-report
+          path: playwright-report
+          retention-days: 14
 
       # Allure report. The runner starts empty, so allure-results holds only this run.
-      - uses: actions/download-artifact@v4 # Fetches both shards' Allure results.
+      - uses: actions/download-artifact@v4
         with:
-          path: allure-results # Where to put them.
-          pattern: allure-results-* # Both shards' results.
-          merge-multiple: true # Put both into one folder.
+          path: allure-results
+          pattern: allure-results-*
+          merge-multiple: true
       # History is kept per environment. The cache key is unique per run, and
       # restore-keys picks the newest earlier history for the same environment.
-      - uses: actions/cache@v4 # Restores and saves a folder between runs.
+      - uses: actions/cache@v4
         with:
-          path: allure-history # Folder that holds the saved history.
-          key: allure-history-${{ needs.config.outputs.target }}-${{ github.run_id }} # Unique key, so each run saves a new copy.
-          restore-keys: allure-history-${{ needs.config.outputs.target }}- # Loads the newest earlier copy for this environment.
-      - name: Restore Allure history into the results # Puts old history where Allure expects it.
+          path: allure-history
+          key: allure-history-${{ needs.config.outputs.target }}-${{ github.run_id }}
+          restore-keys: allure-history-${{ needs.config.outputs.target }}-
+      - name: Restore Allure history into the results
         run: |
           if [ -d allure-history ]; then
             mkdir -p allure-results/history
             cp -r allure-history/. allure-results/history/
           fi
-      - run: npm run allure:generate # Builds allure-report/ from allure-results/ (with --clean).
-      - name: Save Allure history for the next run # Copies the new history so the cache stores it.
+      - run: npm run allure:generate
+      - name: Save Allure history for the next run
         run: |
           rm -rf allure-history
           cp -r allure-report/history allure-history
-      - uses: actions/upload-artifact@v4 # Publishes the Allure report as a download.
+      - uses: actions/upload-artifact@v4
         with:
-          name: allure-report # Name of the download on the run page.
-          path: allure-report # Folder to upload.
-          retention-days: 14 # Deleted after 14 days.
+          name: allure-report
+          path: allure-report
+          retention-days: 14

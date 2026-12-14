@@ -28,3 +28,9 @@ export const EXPECTED_BRANDS = [
   'Kookie Kids',
   'Biba',
 ];
+
+/** 1.5: words that match at least one product (observed live: dress 9, top 14, jeans 3, tshirt 6, saree 3). */
+export const MATCHING_TERMS = ['dress', 'top', 'jeans', 'tshirt', 'saree'];
+
+/** 1.6: words that match no product. */
+export const NO_RESULT_TERMS = [NO_MATCH_TERM, 'xylophone', '12345'];

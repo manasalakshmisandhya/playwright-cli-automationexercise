@@ -38,7 +38,7 @@
     "page-object-model",
     "test-automation"
   ],
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",

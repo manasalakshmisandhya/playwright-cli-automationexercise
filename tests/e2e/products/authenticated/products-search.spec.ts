@@ -1,6 +1,6 @@
 import { test, expect } from '../../../../src/fixtures';
 import { escapeRegExp, normalizeSpace } from '../../../../src/utils/text';
-import { NO_MATCH_TERM } from '../products.data';
+import { MATCHING_TERMS, NO_MATCH_TERM, NO_RESULT_TERMS } from '../products.data';
 
 // The catalogue changes over time, so the search term is the name of the first product on the page
 // instead of a fixed word. Only the "no match" term is fixed.
@@ -74,5 +74,33 @@ test.describe('Products page', () => {
         await expect.soft(searchedProductsPage.productNames).toHaveText(expectedNames);
       },
     );
+
+    // 1.5 and 1.6 are data-driven: one test per word in the lists in products.data.ts.
+    for (const term of MATCHING_TERMS) {
+      test(
+        `1.5 searching "${term}" lists products`,
+        { tag: '@regression' },
+        async ({ page, productsPage, searchedProductsPage }) => {
+          await productsPage.search(term);
+
+          await expect.soft(page).toHaveURL(/\/products\?search=/);
+          await expect.soft(searchedProductsPage.searchedProductsHeader).toBeVisible();
+          await expect.soft(searchedProductsPage.productNames).not.toHaveCount(0);
+        },
+      );
+    }
+
+    for (const term of NO_RESULT_TERMS) {
+      test(
+        `1.6 searching "${term}" lists no products`,
+        { tag: '@regression' },
+        async ({ productsPage, searchedProductsPage }) => {
+          await productsPage.search(term);
+
+          await expect.soft(searchedProductsPage.searchedProductsHeader).toBeVisible();
+          await expect.soft(searchedProductsPage.productNames).toHaveCount(0);
+        },
+      );
+    }
   });
 });

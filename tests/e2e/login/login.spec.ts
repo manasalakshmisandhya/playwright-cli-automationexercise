@@ -1,5 +1,6 @@
 import { test, expect } from '../../../src/fixtures';
 import { env } from '../../../src/utils/env';
+import { REJECTED_CREDENTIALS } from './login.data';
 
 test.describe('Login', () => {
   test.describe('valid login and logout', () => {
@@ -260,5 +261,27 @@ test.describe('Login', () => {
         });
       },
     );
+  });
+
+  test.describe('rejected credentials (data-driven)', () => {
+    test.beforeEach(async ({ loginPage }) => {
+      await loginPage.goto();
+    });
+
+    // One test per row of REJECTED_CREDENTIALS: the steps are written once, the data varies.
+    for (const { label, email, password } of REJECTED_CREDENTIALS) {
+      test(
+        `4.1 rejected credentials show an error: ${label}`,
+        { tag: '@regression' },
+        async ({ page, loginPage }) => {
+          await loginPage.login(email, password);
+
+          await expect(page).toHaveURL('/login');
+          await expect(loginPage.errorMessage).toBeVisible();
+          await expect(loginPage.header.loggedInAs).toHaveCount(0);
+          await expect(loginPage.header.logoutLink).toHaveCount(0);
+        },
+      );
+    }
   });
 });
