@@ -3,6 +3,8 @@ name: Playwright tests
 #   dev         pull requests and pushes to develop      smoke only
 #   qa          pushes to release/**                     smoke + regression
 #   production  a published GitHub release               smoke only
+# Smoke and regression are separate jobs, so branch protection can require "smoke" (blocks merges)
+# and leave "regression" optional (a red regression run is reviewed by a person, not blocked).
 # "Run workflow" (workflow_dispatch) lets you pick any of the three by hand.
 # All runs use all three browsers (chromium, chrome, firefox).
 on:
@@ -30,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       target: ${{ steps.pick.outputs.target }}
-      grep: ${{ steps.pick.outputs.grep }}
+      regression: ${{ steps.pick.outputs.regression }}
     steps:
       - id: pick
         # Passed as variables so the script never has the values pasted into it.
@@ -45,10 +47,10 @@ jobs:
             push) case "$REF_NAME" in release/*) target=qa ;; *) target=dev ;; esac ;;
             *) target=dev ;;
           esac
-          if [ "$target" = qa ]; then grep='@smoke|@regression'; else grep='@smoke'; fi
+          if [ "$target" = qa ]; then regression=true; else regression=false; fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
-          echo "grep=$grep" >> "$GITHUB_OUTPUT"
-          echo "Target environment: $target, tag filter: $grep"
+          echo "regression=$regression" >> "$GITHUB_OUTPUT"
+          echo "Target environment: $target, run regression: $regression"
 
   # Fast checks first. If they fail, the browser tests never start.
   static-checks:
@@ -64,7 +66,8 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
 
-  test:
+  # Blocking check: mark this job as required in branch protection.
+  smoke:
     needs: [config, static-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -80,7 +83,8 @@ jobs:
       AE_EMAIL: ${{ secrets.AE_EMAIL }}
       AE_PASSWORD: ${{ secrets.AE_PASSWORD }}
       AE_NAME: ${{ secrets.AE_NAME }}
-      GREP: ${{ needs.config.outputs.grep }}
+      # Unique blob file name per job and shard, so the two jobs do not overwrite each other when merged.
+      PLAYWRIGHT_BLOB_OUTPUT_NAME: report-smoke-${{ matrix.shard }}.zip
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -89,12 +93,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox chrome
-      - run: npx playwright test --grep "$GREP" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: npx playwright test --grep "@smoke" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         # Upload even when tests failed.
         if: ${{ !cancelled() }}
         with:
-          name: blob-report-${{ matrix.shard }}
+          name: blob-report-smoke-${{ matrix.shard }}
           path: blob-report
           retention-days: 7
       # The raw results still include traces and videos, which can show typed values.
@@ -102,7 +106,47 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: allure-results-${{ matrix.shard }}
+          name: allure-results-smoke-${{ matrix.shard }}
+          path: allure-results
+          retention-days: 7
+
+  # Not meant to block merges: leave this job out of the required checks.
+  # Runs only on QA. Tests tagged both @smoke and @regression already ran in the smoke job.
+  regression:
+    if: ${{ needs.config.outputs.regression == 'true' }}
+    needs: [config, static-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.config.outputs.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      BASE_URL: ${{ vars.BASE_URL || 'https://automationexercise.com' }}
+      AE_EMAIL: ${{ secrets.AE_EMAIL }}
+      AE_PASSWORD: ${{ secrets.AE_PASSWORD }}
+      AE_NAME: ${{ secrets.AE_NAME }}
+      PLAYWRIGHT_BLOB_OUTPUT_NAME: report-regression-${{ matrix.shard }}.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox chrome
+      - run: npx playwright test --grep "@regression" --grep-invert "@smoke" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-regression-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: allure-results-regression-${{ matrix.shard }}
           path: allure-results
           retention-days: 7
 
@@ -110,7 +154,7 @@ jobs:
   merge-reports:
     # Runs even if tests failed, so you still get the reports.
     if: ${{ !cancelled() }}
-    needs: [config, test]
+    needs: [config, smoke, regression]
     runs-on: ubuntu-latest
     # Same environment as the test job, so the redaction step below reads the same AE_* secrets.
     environment: ${{ needs.config.outputs.target }}
@@ -140,7 +184,7 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: results.json
           TARGET: ${{ needs.config.outputs.target }}
-          GREP: ${{ needs.config.outputs.grep }}
+          REGRESSION: ${{ needs.config.outputs.regression }}
         run: |
           npx playwright merge-reports --reporter json ./all-blob-reports
           node -e "
@@ -152,7 +196,7 @@ jobs:
             '',
             '| Environment | Tag filter | Passed | Flaky (passed on retry) | Failed | Skipped |',
             '|---|---|---|---|---|---|',
-            '| ' + process.env.TARGET + ' | ' + process.env.GREP.split('|').join(' or ') + ' | ' + s.expected + ' | ' + s.flaky + ' | ' + s.unexpected + ' | ' + s.skipped + ' |',
+            '| ' + process.env.TARGET + ' | ' + (process.env.REGRESSION === 'true' ? 'smoke or regression' : 'smoke') + ' | ' + s.expected + ' | ' + s.flaky + ' | ' + s.unexpected + ' | ' + s.skipped + ' |',
             '',
             'Pass rate = (passed + flaky) / (passed + flaky + failed). Skipped tests are not counted.',
           ].join('\n');
