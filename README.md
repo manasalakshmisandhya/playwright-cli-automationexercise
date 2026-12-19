@@ -71,10 +71,21 @@ playwright-cli-automationexercise/
 
 ## Setup
 
-```powershell
+```bash
 npm ci
 npx playwright install chromium firefox chrome
-copy .env.example .env.dev  # then fill in AE_EMAIL, AE_PASSWORD, AE_NAME (repeat for .env.qa / .env.prod)
+```
+
+Then create the environment file and fill in `AE_EMAIL`, `AE_PASSWORD` and `AE_NAME` (repeat for `.env.qa` and `.env.prod`):
+
+```bash
+# macOS, Linux, Git Bash
+cp .env.example .env.dev
+```
+
+```powershell
+# Windows PowerShell
+copy .env.example .env.dev
 ```
 
 Register a throwaway account on the site first. Never commit the `.env.*` files.
@@ -97,14 +108,23 @@ Register a throwaway account on the site first. Never commit the `.env.*` files.
 
 Each environment has its own gitignored file with its `BASE_URL` and account: `.env.dev`, `.env.qa`, `.env.prod`. There are two ways to pick one. A plain `npm test` with neither uses `.env.dev`.
 
-```powershell
-# 1. Scripts (load the file with Node's --env-file)
+```bash
+# 1. Scripts (load the file with Node's --env-file; the same on every system)
 npm run test:qa                          # whole suite against QA
 npm run test:qa -- -g "<1.1>"            # extra Playwright arguments go after --
 npm run test:prod                        # smoke only (adds --grep @smoke)
+```
 
+```bash
 # 2. TEST_ENV variable (read by playwright.config.ts; also works from the VS Code extension)
-$env:TEST_ENV = 'qa'                     # bash: export TEST_ENV=qa
+# macOS, Linux, Git Bash
+export TEST_ENV=qa
+npx playwright test
+```
+
+```powershell
+# 2. TEST_ENV variable, Windows PowerShell
+$env:TEST_ENV = 'qa'
 npx playwright test
 ```
 
@@ -116,8 +136,21 @@ Never commit these files. In CI the same values come from GitHub Environments (`
 
 Runs write results to `allure-results/` (needs Java for the `allure` CLI). Both `allure-results/` and `allure-report/` are gitignored.
 
+Clear the old results first, because the reporter never does:
+
+```bash
+# macOS, Linux, Git Bash
+rm -rf allure-results
+```
+
 ```powershell
-Remove-Item -Recurse -Force allure-results     # clear old results first (the reporter never does)
+# Windows PowerShell
+Remove-Item -Recurse -Force allure-results
+```
+
+Then run the tests and build the report (the same on every system):
+
+```bash
 npm test
 npm run allure:generate
 npm run allure:open
@@ -125,6 +158,7 @@ npm run allure:open
 
 - **History:** before `allure:generate`, copy `allure-report/history` into `allure-results/history` and replace the old folder. The name must be exactly `history`. `allure:generate` uses `--clean`, so generating without the copy loses the history. `npm run allure:serve` is a quick look that leaves `allure-report/` alone.
 - **Environment info:** the Overview page shows BASE_URL, OS, Node version and run mode, set by `environmentInfo` in `playwright.config.ts`.
+- **Categories:** the Categories tab groups failures (network or API timeout, element not found, assertion failure, test error, flaky, skipped) using `allure/categories.json`. `allure:generate` and `allure:serve` copy it into `allure-results/` for you. The tab stays empty while every test passes. Edit the file to add or reword a category; the first matching category wins, so keep specific ones above the general ones.
 - **Credentials:** Allure keeps every Playwright step, including `Fill "<value>"`, so a report built locally shows the typed email and password: keep it private. In CI, the `merge-reports` job removes traces and videos and replaces both values with `***` before the report is published. Screenshots are not changed, so a failed-login screenshot can still show the email.
 - **Labels:** every test gets an epic, feature (folder), story (nearest `describe`) and severity (`@smoke` is critical, `@regression` normal) from one fixture, so the Behaviors and Severity tabs are filled.
 
