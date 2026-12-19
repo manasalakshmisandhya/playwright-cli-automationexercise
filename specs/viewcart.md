@@ -59,7 +59,7 @@ Each numbered section below becomes a nested `test.describe`; each scenario beco
 
 **Seed:** `tests/seed.spec.ts` (opens `/login`, logged out) is the exploration start. The generated tests start logged in (sections 1, 2, 3, 5, 6.2), as a guest (section 4) or as a guest who then logs in (6.1).
 
-**Not planned here:** "a product added from the Products list appears in the cart with name, price, quantity 1 and total" is already covered by `specs/productspage.md` scenario 6.1 (`tests/e2e/products/products-details-cart.spec.ts`). The scenarios below use Add to cart only as setup and assert only on the cart.
+**Not planned here:** "a product added from the Products list appears in the cart with name, price, quantity 1 and total" is already covered by `specs/productspage.md` scenario 6.1 (the test titled `Products 6.1 ...` in `tests/e2e/cart/authenticated/cart.spec.ts`). The scenarios below use Add to cart only as setup and assert only on the cart.
 
 ### 1. Cart Contents
 

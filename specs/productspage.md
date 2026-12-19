@@ -39,9 +39,9 @@
 
 ## Test Scenarios
 
-**Files:** the area is split by feature once it passes ~20 tests, under `tests/e2e/products/`: `products-search.spec.ts` (section 1), `products-browse.spec.ts` (sections 2-4) and `products-details-cart.spec.ts` (sections 5-6). Test data lives in `products.data.ts`.
+**Files:** the area is split by feature once it passes ~20 tests, under `tests/e2e/products/`: `products-search.spec.ts` (section 1), `products-browse.spec.ts` (sections 2-4) and `products-details.spec.ts` (section 5). Section 6 is in `tests/e2e/cart/authenticated/cart.spec.ts` (see the next paragraph). Test data lives in `products.data.ts`.
 
-**Login state:** all products specs run logged in (under `tests/e2e/products/authenticated/`; read-only, so they run in parallel). The files are now `products-search.spec.ts`, `products-browse.spec.ts` and `products-details.spec.ts` (section 5). Scenario 6.1 (add to cart) changes the shared account's cart, so it lives in `tests/e2e/cart/authenticated/cart.spec.ts` with the other cart tests. The "logged out" seed lines below describe how each scenario was explored; the generated tests start logged in. Each numbered section below becomes a nested `test.describe`; each scenario becomes one `test()` titled with its number.
+**Login state:** all products specs run logged in (under `tests/e2e/products/authenticated/`; read-only, so they run in parallel). The files are now `products-search.spec.ts`, `products-browse.spec.ts` and `products-details.spec.ts` (section 5). Scenario 6.1 (add to cart) changes the shared account's cart, so it lives in `tests/e2e/cart/authenticated/cart.spec.ts` with the other cart tests. Its title is `Products 6.1 ...` (not `6.1 ...`) because the Cart plan also has a scenario 6.1. The "logged out" seed lines below describe how each scenario was explored; the generated tests start logged in. Each numbered section below becomes a nested `test.describe`; each scenario becomes one `test()` titled with its number.
 
 **Format:** each scenario is written as Given / When / Then. Several When/Then pairs mean the assertions sit between steps.
 

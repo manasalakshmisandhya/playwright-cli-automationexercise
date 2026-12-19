@@ -194,13 +194,14 @@ test.describe('View cart (signed in)', () => {
   });
 
   // From the Products plan (specs/productspage.md, 6.1). It lives here because it changes the cart.
+  // The Cart plan has its own 6.1 (guest cart items stay after login), so this title says "Products 6.1".
   test.describe('Products page: add to cart', () => {
     test.beforeEach(async ({ productsPage }) => {
       await productsPage.goto();
     });
 
     test(
-      '6.1 add product to cart from the list',
+      'Products 6.1 add product to cart from the list',
       { tag: ['@smoke', '@regression'] },
       async ({ page, productsPage, cartPage }) => {
         const { productCard, cartModal } = productsPage;
