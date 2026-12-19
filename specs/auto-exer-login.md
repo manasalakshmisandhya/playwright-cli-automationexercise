@@ -28,7 +28,7 @@ https://automationexercise.com/ is an e-commerce practice site. Login lives at `
 
 - Login uses **email + password**; there is no username. `$username` in the banner is the **Name** chosen at signup (for the test account it is rendered as `reva`, so assert against `AE_NAME`, not a hard-coded value).
 - Credentials: tests read `AE_EMAIL`, `AE_PASSWORD`, `AE_NAME` from the environment. No real values are stored in this repo.
-- `validationMessage` text is Chromium wording; assert on `:invalid` state plus the message only in Chromium.
+- `validationMessage` wording differs per browser for a malformed email (the "empty field" text is the same everywhere); assert on the `:invalid` state there.
 - Ref ids (`e44`...) change after the page re-renders (ad frames), so use `data-qa` locators or roles, not refs.
 - Console shows third-party/ad errors on every page; never assert on an empty console.
 
@@ -120,7 +120,7 @@ All scenarios in this section are read-only: no real credentials are submitted.
 - **Given** the user is logged out on `/login`
 - **When** the user types `foo` into Email Address and `bar` into Password and clicks **Login**
   - **Then** the URL stays `/login`
-  - **And** the email field is invalid, with `validationMessage` containing `Please include an '@' in the email address`
+  - **And** the email field is invalid (`:invalid`). The message text is not checked: Chromium says `Please include an '@' in the email address`, Firefox says `Please enter an email address.`
   - **And** the form was not submitted: no "Your email or password is incorrect!" and no banner
 
 #### 2.5. login-with-unknown-email-and-wrong-password

@@ -11,6 +11,8 @@ export class LoginPage extends BasePage {
   readonly passwordInput: Locator;
   readonly loginButton: Locator;
   readonly errorMessage: Locator;
+  /** The email field, only while the browser considers it invalid (same in every browser, unlike the message text). */
+  readonly invalidEmailInput: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -22,6 +24,8 @@ export class LoginPage extends BasePage {
     this.passwordInput = page.getByTestId('login-password');
     this.loginButton = page.getByTestId('login-button');
     this.errorMessage = page.getByText('Your email or password is incorrect!');
+    // CSS on purpose: ":invalid" is the browser's own validity state and has no role, label or test id.
+    this.invalidEmailInput = this.emailInput.and(page.locator(':invalid'));
   }
 
   async login(email: string, password: string): Promise<void> {

@@ -62,7 +62,6 @@ test.describe('Login', () => {
   });
 
   test.describe('input validation and failures', () => {
-    // validationMessage wording below is Chromium's; this suite only runs on Chromium.
     const REQUIRED_MESSAGE = 'Please fill out this field.';
 
     test.beforeEach(async ({ loginPage }) => {
@@ -121,10 +120,8 @@ test.describe('Login', () => {
         await loginPage.login('foo', 'bar');
 
         await expect(page).toHaveURL('/login');
-        await expect(loginPage.emailInput).toHaveJSProperty(
-          'validationMessage',
-          "Please include an '@' in the email address. 'foo' is missing an '@'.",
-        );
+        // The message text differs per browser, so check the :invalid state instead.
+        await expect(loginPage.invalidEmailInput).toBeVisible();
         // The form was not submitted, so the server never answered.
         await expect(loginPage.errorMessage).toHaveCount(0);
         await expect(loginPage.header.loggedInAs).toHaveCount(0);
