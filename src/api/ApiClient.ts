@@ -61,7 +61,18 @@ export class ApiClient {
     { form, params }: { form?: Fields; params?: Fields } = {},
   ): Promise<ApiBody> {
     const response = await this.request.fetch(path, { method, form, params });
-    return (await response.json()) as ApiBody;
+    // Read the text first. When the site is overloaded or rate-limiting it can answer with an HTML
+    // page, and response.json() would only say "Unexpected token '<'". Keep the status and the
+    // start of the body so the failure says what really came back.
+    const text = await response.text();
+    try {
+      return JSON.parse(text) as ApiBody;
+    } catch {
+      throw new Error(
+        `${method} ${path} did not return JSON (HTTP ${response.status()}, ` +
+          `${response.headers()['content-type'] ?? 'no content-type'}): ${text.slice(0, 200)}`,
+      );
+    }
   }
 
   // Products
