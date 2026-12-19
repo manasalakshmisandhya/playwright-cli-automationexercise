@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Network or API timeout",
+    "description": "The site or its API was slow or dropped the connection. Check the site before blaming the test.",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": "(?s).*(ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|net::ERR_|apiRequestContext\\.fetch|Request timed out).*"
+  },
+  {
+    "name": "Element not found or not ready",
+    "description": "A locator did not match, or the element never became visible, enabled or stable in time. Check the locator and the page.",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": "(?s).*(waiting for (getBy|locator)|Timeout \\d+ms exceeded|Test timeout of \\d+ms exceeded).*"
+  },
+  {
+    "name": "Assertion failures",
+    "description": "The app behaved differently from what the test expects. Likely a product defect, or a known bug.",
+    "matchedStatuses": ["failed"],
+    "messageRegex": "(?s).*(expect\\(|Expected|Received).*"
+  },
+  {
+    "name": "Test or setup errors",
+    "description": "The test crashed before it could check anything: a thrown error, a missing env value, a failed fixture or hook.",
+    "matchedStatuses": ["broken"]
+  },
+  {
+    "name": "Flaky tests",
+    "description": "Passed only after a retry. Look at the failing attempt in the test's retries.",
+    "matchedStatuses": ["passed"],
+    "flaky": true
+  },
+  {
+    "name": "Skipped tests",
+    "matchedStatuses": ["skipped"]
+  }
+]
