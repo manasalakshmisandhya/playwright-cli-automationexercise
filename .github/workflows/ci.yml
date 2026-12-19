@@ -93,6 +93,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox chrome
+      # Diagnostic only, never fails the job. Some runs get an HTML page (anti-bot challenge?) from the
+      # site on one runner and the real site on another. Three plain requests show, per runner, whether
+      # the block depends on the address, the user agent or the endpoint.
+      - name: Pre-flight (can this runner reach the site?)
+        run: |
+          echo "Runner public IP: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
+          probe() {
+            : > body.tmp; : > head.tmp # start empty, so a failed request still reads cleanly under bash -e
+            status=$(curl -s -m 20 -o body.tmp -D head.tmp -A "$2" -w '%{http_code}' "$BASE_URL$3") || status=curl-failed
+            title=$(grep -oiE '<title>[^<]*' body.tmp 2>/dev/null | head -1 | sed -E 's/<title>//I')
+            first=$(head -c 1 body.tmp 2>/dev/null)
+            header() { grep -i "^$1:" head.tmp 2>/dev/null | tr -d '\r' | cut -d' ' -f2- | head -1; }
+            echo "$1 | HTTP $status | json: $([ "$first" = '{' ] && echo yes || echo no) | server: $(header server) | cf-mitigated: $(header cf-mitigated) | content-type: $(header content-type) | title: ${title:-none}"
+          }
+          BROWSER_UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+          probe "page /login, browser UA     " "$BROWSER_UA" /login
+          probe "api  /productsList, browser UA" "$BROWSER_UA" /api/productsList
+          probe "api  /productsList, Playwright UA" "Playwright/1.0" /api/productsList
+          rm -f body.tmp head.tmp
+          exit 0
       - run: npx playwright test --grep "@smoke" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v6
         # Upload even when tests failed.
@@ -136,6 +156,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox chrome
+      # Diagnostic only, never fails the job (same step as in the smoke job).
+      - name: Pre-flight (can this runner reach the site?)
+        run: |
+          echo "Runner public IP: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
+          probe() {
+            : > body.tmp; : > head.tmp # start empty, so a failed request still reads cleanly under bash -e
+            status=$(curl -s -m 20 -o body.tmp -D head.tmp -A "$2" -w '%{http_code}' "$BASE_URL$3") || status=curl-failed
+            title=$(grep -oiE '<title>[^<]*' body.tmp 2>/dev/null | head -1 | sed -E 's/<title>//I')
+            first=$(head -c 1 body.tmp 2>/dev/null)
+            header() { grep -i "^$1:" head.tmp 2>/dev/null | tr -d '\r' | cut -d' ' -f2- | head -1; }
+            echo "$1 | HTTP $status | json: $([ "$first" = '{' ] && echo yes || echo no) | server: $(header server) | cf-mitigated: $(header cf-mitigated) | content-type: $(header content-type) | title: ${title:-none}"
+          }
+          BROWSER_UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+          probe "page /login, browser UA     " "$BROWSER_UA" /login
+          probe "api  /productsList, browser UA" "$BROWSER_UA" /api/productsList
+          probe "api  /productsList, Playwright UA" "Playwright/1.0" /api/productsList
+          rm -f body.tmp head.tmp
+          exit 0
       - run: npx playwright test --grep "@regression" --grep-invert "@smoke" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
