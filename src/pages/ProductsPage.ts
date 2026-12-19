@@ -106,7 +106,20 @@ export class ProductsPage extends BasePage {
     const name = (await this.productCard.name.nth(index).innerText()).trim();
     const price = (await this.productCard.price.nth(index).innerText()).trim();
     await card.hover();
-    await this.productCard.addToCartOverlayLink.nth(index).click();
+    // The site opens the "Added!" modal only when /add_to_cart/<id> succeeds. Under load it can answer
+    // 503 (a Cloudflare error page), and the test would then wait for a modal that never opens and
+    // fail with a timeout that hides the cause. Watch the response so the error names the status.
+    // Promise.all starts listening before the click, so the response cannot be missed.
+    const [response] = await Promise.all([
+      this.page.waitForResponse(/\/add_to_cart\/\d+/),
+      this.productCard.addToCartOverlayLink.nth(index).click(),
+    ]);
+    if (!response.ok()) {
+      throw new Error(
+        `Add to cart failed for "${name}": ${response.url()} returned HTTP ${response.status()} ` +
+          `${response.statusText()} (a site error, not a locator problem)`,
+      );
+    }
     return { name, price };
   }
 
